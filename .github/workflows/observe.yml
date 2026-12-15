@@ -1,0 +1,40 @@
+name: Observe Solana launches
+on:
+  schedule:
+    - cron: '3-58/5 * * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/observe.yml'
+permissions:
+  contents: write
+concurrency:
+  group: observer
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.repository == 'hzpwe/selene-observer' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/checkout@v4
+        with:
+          repository: hzpwe/selene-genesis
+          ref: e14e44ebaa55cc66f69c825719e8fcf759986aaa
+          path: worker
+          sparse-checkout: relay
+          persist-credentials: false
+      - run: node worker/relay/observe.mjs --once
+      - name: Save public market observations
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- .selene/observer.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Update Solana first-hour observations"
+          git push
+
