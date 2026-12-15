@@ -8,6 +8,7 @@ on:
       - '.github/workflows/observe.yml'
 permissions:
   contents: write
+  actions: write # lets a finished run start the next one
 concurrency:
   group: observer
   cancel-in-progress: ${{ github.event_name == 'push' }}
@@ -15,7 +16,7 @@ jobs:
   collect:
     if: github.repository == 'hzpwe/selene-observer' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 358
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,14 +34,24 @@ jobs:
       # Short schedules are often skipped by GitHub, so one run keeps scanning for over five hours.
       # The hourly schedule queues the next run, which starts as soon as this one ends.
       - name: Scan, trade, evolve and publish fresh snapshots
+        id: loop
         env:
+          LAST_DAY: '2026-12-22T22:00:00Z' # no new passes after the results are out
           SELENE_API: https://selene-mu.vercel.app # CoinGecko Pro data, the key stays on that server
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           finish=$(( $(date +%s) + 5 * 3600 + 1800 ))
+          end=$(date -d "$LAST_DAY" +%s); if [ "$finish" -gt "$end" ]; then finish=$end; fi
           saved=0; failed=0; passes=0
           while [ "$(date +%s)" -lt "$finish" ]; do
+            # Never run the CoinGecko key over its monthly plan: without a clear "go" there is no pass.
+            quota=$(curl -fsS --max-time 20 "$SELENE_API/api/genesis/budget" | jq -r '.go' || echo unknown)
+            if [ "$quota" = false ]; then echo "::notice::Monthly quota reserve reached, stopping"; echo "stop=1" >> "$GITHUB_OUTPUT"; break; fi
+            if [ "$quota" != true ]; then
+              failed=$((failed + 1)); if [ "$failed" -ge 12 ]; then echo "::error::Quota unknown for too long"; exit 1; fi
+              sleep 150; continue
+            fi
             if node worker/relay/observe.mjs --once; then failed=0; else failed=$((failed + 1)); fi
             if [ "$failed" -ge 12 ]; then echo "::error::No successful scan for 30 minutes"; exit 1; fi
             node worker/relay/evolve.mjs || echo "::warning::Evolution pass failed, state kept"
@@ -50,7 +61,7 @@ jobs:
               if git push -q; then saved=$((saved + 1)); else git pull -q --rebase && git push -q || echo "::warning::Push failed, retrying next pass"; fi
             fi
             passes=$((passes + 1))
-            sleep 120
+            sleep 240
           done
           echo "Published $saved snapshots in $passes passes"
       - name: Validate memory and report completed windows
@@ -76,3 +87,15 @@ jobs:
           }
           console.log('\nOverlapping windows, not portfolio returns. Data by [CoinGecko](https://www.coingecko.com/en/api).');
           JS
+      # Scheduled starts are unreliable, so every run hands over to the next one until LAST_DAY.
+      # Cancelling a run by hand stops the chain.
+      - name: Start the next run
+        if: ${{ !cancelled() && steps.loop.outputs.stop != '1' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAST_DAY: '2026-12-22T22:00:00Z'
+          RESULT: ${{ job.status }}
+        run: |
+          if [ "$(date +%s)" -ge "$(date -d "$LAST_DAY" +%s)" ]; then echo "The season is over"; exit 0; fi
+          if [ "$RESULT" != success ]; then sleep 600; fi
+          gh workflow run observe.yml --repo "$GITHUB_REPOSITORY" --ref main
