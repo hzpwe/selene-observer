@@ -24,13 +24,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hzpwe/selene-genesis
-          ref: e14e44ebaa55cc66f69c825719e8fcf759986aaa
+          ref: 6b8bd3709afb0ce28eb756ff5298903842918e6f
           path: worker
           sparse-checkout: relay
           persist-credentials: false
       - name: Scan and require a fresh snapshot
         run: |
           before=$(node -p "require('./.selene/observer.json').checked" 2>/dev/null || echo 0)
+          if [ -f .selene/observer.json ]; then
+            cp .selene/observer.json "$RUNNER_TEMP/previous.json"
+          fi
           node worker/relay/observe.mjs --once
           after=$(node -p "require('./.selene/observer.json').checked")
           test "$after" -gt "$before" || { echo "::error::Observer did not advance"; exit 1; }
@@ -39,11 +42,16 @@ jobs:
           node --input-type=module <<'JS' >> "$GITHUB_STEP_SUMMARY"
           import { readState, summary } from './worker/relay/evolution/observer.mjs';
           const state = await readState();
+          const previous = await readState(process.env.RUNNER_TEMP + '/previous.json');
+          const expired = previous.pending.filter(p => state.checked - p.created >= 3600000).length;
+          const ids = new Set(previous.history.map(row => row.id));
+          const added = state.history.filter(row => !ids.has(row.id)).length;
           const report = summary(state);
           if (!report.checked || new Set(state.history.map(r => r.id)).size !== state.history.length) {
             throw new Error('Missing scan or duplicate observations');
           }
           console.log('## SOL first-hour research');
+          console.log('Trigger ' + process.env.GITHUB_EVENT_NAME + ' · expired pools ' + expired + ' · newly saved outcomes ' + added);
           console.log('Last successful scan ' + new Date(report.checked).toISOString());
           console.log('\n' + state.pending.length + ' watched pools · ' + report.count + ' settled windows in memory');
           console.log('\nHold | Samples | Average after fees\n---|---:|---:');
