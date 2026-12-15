@@ -29,6 +29,19 @@ jobs:
           path: worker
           sparse-checkout: relay
           persist-credentials: false
+      # Recorded candles are working memory, not a publication: they live in the private Actions cache.
+      - name: Restore recorded candles
+        id: candles
+        uses: actions/cache/restore@v4
+        with:
+          path: .selene/tapes.json
+          key: candles-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: candles-
+      - name: Carry over the candles recorded before the cache existed
+        if: steps.candles.outputs.cache-matched-key == ''
+        run: |
+          git fetch -q --depth 1 origin 2c203d53b55a60a644b753393ac0595a3b4f4f27 && git show 2c203d53b55a60a644b753393ac0595a3b4f4f27:.selene/tapes.json > .selene/tapes.json || rm -f .selene/tapes.json
+          ls -l .selene
       - name: Keep the starting snapshot
         run: test ! -f .selene/observer.json || cp .selene/observer.json "$RUNNER_TEMP/previous.json"
       # Short schedules are often skipped by GitHub, so one run keeps scanning for over five hours.
@@ -55,7 +68,7 @@ jobs:
             if node worker/relay/observe.mjs --once; then failed=0; else failed=$((failed + 1)); fi
             if [ "$failed" -ge 12 ]; then echo "::error::No successful scan for 30 minutes"; exit 1; fi
             node worker/relay/evolve.mjs || echo "::warning::Evolution pass failed, state kept"
-            git add -- .selene/observer.json .selene/evolution.json .selene/tapes.json 2>/dev/null || git add -- .selene
+            git add -- .selene/observer.json .selene/evolution.json
             if [ $((passes % 2)) -eq 0 ] && ! git diff --cached --quiet; then
               git commit -q -m "Update observations and evolution"
               if git push -q; then saved=$((saved + 1)); else git pull -q --rebase && git push -q || echo "::warning::Push failed, retrying next pass"; fi
@@ -87,6 +100,12 @@ jobs:
           }
           console.log('\nOverlapping windows, not portfolio returns. Data by [CoinGecko](https://www.coingecko.com/en/api).');
           JS
+      - name: Keep recorded candles for the next run
+        if: ${{ always() && hashFiles('.selene/tapes.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .selene/tapes.json
+          key: candles-${{ github.run_id }}-${{ github.run_attempt }}
       # Scheduled starts are unreliable, so every run hands over to the next one until LAST_DAY.
       # Cancelling a run by hand stops the chain.
       - name: Start the next run
