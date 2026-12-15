@@ -1,6 +1,6 @@
 # SELENE Observer
 
-Public Solana market observations for [SELENE Genesis](https://github.com/hzpwe/selene-genesis). Data by [CoinGecko](https://www.coingecko.com/en/api) via GeckoTerminal.
+Public Solana market observations for [SELENE Genesis](https://github.com/hzpwe/selene-genesis). Data by [CoinGecko](https://www.coingecko.com/en/api) through the SELENE server.
 
 [Run history](https://github.com/hzpwe/selene-observer/actions/workflows/observe.yml) · [Latest snapshot](.selene/observer.json)
 

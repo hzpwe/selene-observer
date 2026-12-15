@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hzpwe/selene-genesis
-          ref: 23fcea25f249fc9ec9c1f8a0942c24dcaff1da0e
+          ref: 2ca8ae233dcfcaa38dc0cfe40e2105f0430d5953
           path: worker
           sparse-checkout: relay
           persist-credentials: false
@@ -34,7 +34,7 @@ jobs:
       # The hourly schedule queues the next run, which starts as soon as this one ends.
       - name: Scan every 150 seconds and publish fresh snapshots
         env:
-          DEX_REQUEST_GAP_MS: '6000' # stay under the public GeckoTerminal limit
+          SELENE_API: https://selene-mu.vercel.app # CoinGecko Pro data, the key stays on that server
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
