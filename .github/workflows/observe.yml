@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hzpwe/selene-genesis
-          ref: 2ca8ae233dcfcaa38dc0cfe40e2105f0430d5953
+          ref: 95133e6de3bde48d578b7d9b83b19abefa012e55
           path: worker
           sparse-checkout: relay
           persist-credentials: false
@@ -32,7 +32,7 @@ jobs:
         run: test ! -f .selene/observer.json || cp .selene/observer.json "$RUNNER_TEMP/previous.json"
       # Short schedules are often skipped by GitHub, so one run keeps scanning for over five hours.
       # The hourly schedule queues the next run, which starts as soon as this one ends.
-      - name: Scan every 150 seconds and publish fresh snapshots
+      - name: Scan, trade, evolve and publish fresh snapshots
         env:
           SELENE_API: https://selene-mu.vercel.app # CoinGecko Pro data, the key stays on that server
         run: |
@@ -43,13 +43,14 @@ jobs:
           while [ "$(date +%s)" -lt "$finish" ]; do
             if node worker/relay/observe.mjs --once; then failed=0; else failed=$((failed + 1)); fi
             if [ "$failed" -ge 12 ]; then echo "::error::No successful scan for 30 minutes"; exit 1; fi
-            git add -- .selene/observer.json
+            node worker/relay/evolve.mjs || echo "::warning::Evolution pass failed, state kept"
+            git add -- .selene/observer.json .selene/evolution.json .selene/tapes.json 2>/dev/null || git add -- .selene
             if [ $((passes % 2)) -eq 0 ] && ! git diff --cached --quiet; then
-              git commit -q -m "Update Solana first-hour observations"
+              git commit -q -m "Update observations and evolution"
               if git push -q; then saved=$((saved + 1)); else git pull -q --rebase && git push -q || echo "::warning::Push failed, retrying next pass"; fi
             fi
             passes=$((passes + 1))
-            sleep 150
+            sleep 120
           done
           echo "Published $saved snapshots in $passes passes"
       - name: Validate memory and report completed windows
