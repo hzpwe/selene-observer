@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hzpwe/selene-genesis
-          ref: e8518ece2a354e75805b4323da2515d311501917
+          ref: c1823ea2c14c07ac51258503b522decfca39d561
           path: worker
           sparse-checkout: relay
           persist-credentials: false
