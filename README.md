@@ -9,3 +9,7 @@ One GitHub Actions run scans every 150 seconds for about five and a half hours a
 The worker samples eligible pump.fun and PumpSwap pools quoted in SOL within their first hour. It revisits a pending pool when due. For each closed signal candle it compares 1, 5 and 10 minute holds from the next open, deducting 1% on each side. Missing minutes do not count. Overlapping outcomes are observations, not portfolio returns.
 
 The current snapshot retains up to 2,000 outcomes from the latest 24 hours. Previous snapshots remain in public Git history. On failure the previous snapshot stays intact. SELENE excludes shared data from live decisions after 30 minutes without a successful scan.
+
+## Live evolution
+
+Every pass also records new memecoins, trades the current champion genome on paper and evolves the population. [evolution.json](.selene/evolution.json) holds the genomes, lineage, lessons and the forward paper account. [tapes.json](.selene/tapes.json) holds the recorded candles the genomes learn from. The commit history shows every generation. [How it works](https://github.com/hzpwe/selene-genesis#live-evolution).
