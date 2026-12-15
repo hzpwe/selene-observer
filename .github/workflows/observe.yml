@@ -29,6 +29,24 @@ jobs:
           sparse-checkout: relay
           persist-credentials: false
       - run: node worker/relay/observe.mjs --once
+      - name: Validate memory and report completed windows
+        run: |
+          node --input-type=module <<'JS' >> "$GITHUB_STEP_SUMMARY"
+          import { readState, summary } from './worker/relay/evolution/observer.mjs';
+          const state = await readState();
+          const report = summary(state);
+          if (!report.checked || new Set(state.history.map(r => r.id)).size !== state.history.length) {
+            throw new Error('Missing scan or duplicate observations');
+          }
+          console.log('## SOL first-hour research');
+          console.log('Last successful scan ' + new Date(report.checked).toISOString());
+          console.log('\n' + state.pending.length + ' watched pools · ' + report.count + ' settled windows in memory');
+          console.log('\nHold | Samples | Average after fees\n---|---:|---:');
+          for (const h of report.holds) {
+            console.log(h.minutes + ' min | ' + h.count + ' | ' + (h.mean === null ? '—' : (100*h.mean).toFixed(2)+'%'));
+          }
+          console.log('\nOverlapping windows, not portfolio returns. Data by [CoinGecko](https://www.coingecko.com/en/api).');
+          JS
       - name: Save public market observations
         run: |
           git config user.name "github-actions[bot]"
