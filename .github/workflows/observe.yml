@@ -1,7 +1,7 @@
 name: Observe Solana launches
 on:
   schedule:
-    - cron: '3-58/5 * * * *'
+    - cron: '2-59/5 * * * *'
   workflow_dispatch:
   push:
     paths:
@@ -28,7 +28,12 @@ jobs:
           path: worker
           sparse-checkout: relay
           persist-credentials: false
-      - run: node worker/relay/observe.mjs --once
+      - name: Scan and require a fresh snapshot
+        run: |
+          before=$(node -p "require('./.selene/observer.json').checked" 2>/dev/null || echo 0)
+          node worker/relay/observe.mjs --once
+          after=$(node -p "require('./.selene/observer.json').checked")
+          test "$after" -gt "$before" || { echo "::error::Observer did not advance"; exit 1; }
       - name: Validate memory and report completed windows
         run: |
           node --input-type=module <<'JS' >> "$GITHUB_STEP_SUMMARY"
